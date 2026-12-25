@@ -10,16 +10,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Find project (unzips the source zip if needed)
+        id: locate
+        run: |
+          if [ -f settings.gradle ]; then
+            dir="."
+          else
+            zip=$(ls -1 *.zip | head -n1)
+            echo "Unzipping $zip"
+            mkdir -p project
+            unzip -q -o "$zip" -d project
+            dir=$(dirname "$(find project -name settings.gradle | head -n1)")
+          fi
+          echo "Project folder: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
+
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.8.0'
-      - run: gradle build --stacktrace
+          build-root-directory: ${{ steps.locate.outputs.dir }}
+
+      - name: Build jar
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: gradle build --stacktrace
+
       - uses: actions/upload-artifact@v6
         with:
           name: ClaimHelper-jar
-          path: build/libs/*.jar
+          path: ${{ steps.locate.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
